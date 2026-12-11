@@ -153,13 +153,15 @@ function enter_region(task::Task, s::TaskState)
             s.attached = true
             return :detach_borrowed
         end
-        Base.acquire(s.sem::Base.Semaphore)
+        # Semaphore calls are dynamic so that packages invalidating Base's blocking
+        # code (wait/yield/lock) don't invalidate every region in PythonCall.
+        @invokelatest Base.acquire(s.sem::Base.Semaphore)
         try
             PyEval_RestoreThread(s.tstate)
             s.attached = true
             set_task!(THREAD_STATE(), task, s)
         catch
-            Base.release(s.sem::Base.Semaphore)
+            @invokelatest Base.release(s.sem::Base.Semaphore)
             rethrow()
         end
         return :detach
@@ -182,7 +184,7 @@ function enter_region(task::Task, s::TaskState)
             return :root_borrowed
         end
         acquired = false
-        Base.acquire(ts.sem)
+        @invokelatest Base.acquire(ts.sem)
         acquired = true
         try
             if ts.tstate == C_NULL
@@ -195,7 +197,7 @@ function enter_region(task::Task, s::TaskState)
             set_task!(ts, task, s)
             return :root_owned
         catch
-            acquired && Base.release(ts.sem)
+            acquired && @invokelatest Base.release(ts.sem)
             rethrow()
         end
     catch
@@ -219,14 +221,14 @@ function exit_region(task::Task, s::TaskState, token)
         @assert saved == s.tstate
         s.attached = false
         clear_task!(THREAD_STATE())
-        Base.release(s.sem::Base.Semaphore)
+        @invokelatest Base.release(s.sem::Base.Semaphore)
     elseif token === :root_owned
         saved = PyEval_SaveThread()
         @assert saved == s.tstate
         sem, oldsticky = s.sem::Base.Semaphore, s.oldsticky
         clear_task!(THREAD_STATE())
         reset!(s)
-        Base.release(sem)
+        @invokelatest Base.release(sem)
         task.sticky = oldsticky
     elseif token === :root_borrowed
         @assert current_tstate() == s.tstate
@@ -249,7 +251,7 @@ function enter_break(task::Task, s::TaskState)
         s.attached = false
         s.borrowed && return :restore_borrowed
         clear_task!(THREAD_STATE())
-        Base.release(s.sem::Base.Semaphore)
+        @invokelatest Base.release(s.sem::Base.Semaphore)
         return :restore
     end
     # Outside a region, a break matters only in a Python-originated callback. It
@@ -301,7 +303,7 @@ function exit_break(task::Task, s::TaskState, token)
     elseif token !== :restore
         error("invalid Python region-break token")
     end
-    Base.acquire(s.sem::Base.Semaphore)
+    @invokelatest Base.acquire(s.sem::Base.Semaphore)
     PyEval_RestoreThread(s.tstate)
     s.attached = true
     set_task!(THREAD_STATE(), task, s)
