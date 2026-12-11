@@ -104,6 +104,29 @@ Execute `f()` on the main thread.
 on_main_thread
 
 
+# Called dynamically from init_context: CondaPkg's code is expensive to re-infer
+# when other packages invalidate it, even if this branch never runs.
+function condapkg_exe()
+    if CondaPkg.backend() == :Null
+        exe_path = Sys.which("python")
+        if exe_path === nothing
+            error("CondaPkg is using the Null backend but Python is not installed")
+        end
+        return exe_path::String
+    else
+        # By default, we use Python installed by CondaPkg.
+        exe_path =
+            Sys.iswindows() ? joinpath(CondaPkg.envdir(), "python.exe") :
+            joinpath(CondaPkg.envdir(), "bin", "python")
+        # It's not sufficient to only activate the env while Python is initialising,
+        # it must also be active when loading extension modules (e.g. numpy). So we
+        # activate the environment globally.
+        # TODO: is this really necessary?
+        CondaPkg.activate!(ENV)
+        return exe_path::String
+    end
+end
+
 function init_context()
 
     CTX.is_embedded = haskey(ENV, "__JULIA_PYTHONCALL_EMBEDDED_LIBPTR__")
@@ -129,23 +152,7 @@ function init_context()
         # Find Python executable
         exe_path = Utils.getpref_exe()
         if exe_path == "" || exe_path == "@CondaPkg"
-            if CondaPkg.backend() == :Null
-                exe_path = Sys.which("python")
-                if exe_path === nothing
-                    error("CondaPkg is using the Null backend but Python is not installed")
-                end
-                exe_path::String
-            else
-                # By default, we use Python installed by CondaPkg.
-                exe_path =
-                    Sys.iswindows() ? joinpath(CondaPkg.envdir(), "python.exe") :
-                    joinpath(CondaPkg.envdir(), "bin", "python")
-                # It's not sufficient to only activate the env while Python is initialising,
-                # it must also be active when loading extension modules (e.g. numpy). So we
-                # activate the environment globally.
-                # TODO: is this really necessary?
-                CondaPkg.activate!(ENV)
-            end
+            exe_path = (@invokelatest condapkg_exe())::String
             CTX.which = :CondaPkg
         elseif exe_path == "@PyCall"
             # PyCall compatibility mode

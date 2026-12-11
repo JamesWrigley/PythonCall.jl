@@ -1,5 +1,20 @@
 const pymodulehooks = pynew()
 
+function init_stdlib_embedded()
+    # This uses some internals, but Base._start() gets the state more like Julia
+    # is if you call the executable directly, in particular it creates workers when
+    # the --procs argument is given.
+    push!(Base.Core.ARGS, joinpath(ROOT_DIR, "pysrc", "juliacall", "init.jl"))
+    Base._start()
+    Base.eval(:(PROGRAM_FILE = ""))
+
+    # if Python is interactive, ensure Julia is too
+    if pyhasattr(pysysmodule, "ps1")
+        Base.eval(:(is_interactive = true))
+        Base.load_InteractiveUtils()
+    end
+end
+
 function init_stdlib()
 
     # check word size
@@ -8,20 +23,9 @@ function init_stdlib()
         error("Julia is $(Sys.WORD_SIZE)-bit but Python is $(pywordsize)-bit")
 
     if C.CTX.is_embedded
-
-        # This uses some internals, but Base._start() gets the state more like Julia
-        # is if you call the executable directly, in particular it creates workers when
-        # the --procs argument is given.
-        push!(Base.Core.ARGS, joinpath(ROOT_DIR, "pysrc", "juliacall", "init.jl"))
-        Base._start()
-        Base.eval(:(PROGRAM_FILE = ""))
-
-        # if Python is interactive, ensure Julia is too
-        if pyhasattr(pysysmodule, "ps1")
-            Base.eval(:(is_interactive = true))
-            Base.load_InteractiveUtils()
-        end
-
+        # Dynamic call: Base._start is expensive to re-infer when other packages
+        # invalidate it, which would otherwise happen whenever __init__ recompiles.
+        @invokelatest init_stdlib_embedded()
     else
 
         # set sys.argv
