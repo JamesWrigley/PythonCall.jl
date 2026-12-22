@@ -56,16 +56,21 @@ function pyjlany_dir(self)
     pylist(pyjl_attr_jl2py(string(k)) for k in ks)
 end
 
+# A function that returns a `Py` is explicitly returning a native Python object, so
+# don't wrap it. Anything else is wrapped in a `Jl` as usual.
+pyjl_callresult(x) = pyjl(x)
+pyjl_callresult(x::Py) = x
+
 function pyjlany_call(self, args_::Py, kwargs_::Py)
     if pylen(kwargs_) > 0
         args = pyconvert(Vector{Any}, args_)
         kwargs = pyconvert(Dict{Symbol,Any}, kwargs_)
-        ans = pyjl(self(args...; kwargs...))
+        ans = pyjl_callresult(self(args...; kwargs...))
     elseif pylen(args_) > 0
         args = pyconvert(Vector{Any}, args_)
-        ans = pyjl(self(args...))
+        ans = pyjl_callresult(self(args...))
     else
-        ans = pyjl(self())
+        ans = pyjl_callresult(self())
     end
     unsafe_pydel(args_)
     unsafe_pydel(kwargs_)

@@ -65,6 +65,11 @@
         z = pyjl(Foo(1))(4, 5; foo = true, bar = true)
         @test pyconvert(String, z) == "1((4, 5))2"
     end
+    @testset "call returning Py" begin
+        x = pylist()
+        @test pyis(pyjl(() -> x)(), x)
+        @test pyisjl(pyjl((; x)).x)
+    end
     @testset "callback" begin
         z = pyjl(Foo(1)).jl_callback(4, 5)
         @test pyconvert(String, z) == "1((<py 4>, <py 5>))0"

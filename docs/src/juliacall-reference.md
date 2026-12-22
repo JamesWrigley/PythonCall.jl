@@ -60,7 +60,8 @@ Supports `repr(x)`, `str(x)`, attributes (`x.attr`), calling (`x(a,b)`), iterati
 comparisons, `len(x)`, `a in x`, `dir(x)`.
 
 Calling, indexing, attribute access, etc. will always return a `Jl`. To get the result
-as an ordinary Python object, you can use the `.jl_to_py()` method.
+as an ordinary Python object, you can use the `.jl_to_py()` method. The exception is
+calling a function that returns a `Py`, which is returned as is.
 
 Attribute access (`x.attr`) can be used to access Julia properties except those starting
 and ending with `__` (since these are Python special methods) or starting with `jl_` or
